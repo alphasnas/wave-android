@@ -64,6 +64,10 @@ Windows에서 테스트와 디버그 APK 빌드를 실행할 수도 있습니다
 | `app/src/main/java/com/example/audioplayer/playback` | Media3 플레이어, 백그라운드 재생, 알림 |
 | `app/src/main/java/com/example/audioplayer/ui` | 폴더 탐색, 재생 및 설정 화면 |
 
+## 라이선스
+
+Wave의 소스 코드는 [MIT 라이선스](LICENSE)로 공개됩니다. 외부 라이브러리와 번역 모델에는 각각의 라이선스가 적용됩니다.
+
 ## English summary
 
 Wave is a folder-based player for local audio and video on ARM64 devices running Android 8.0 or later. The interface is currently in Korean. Features include automatic subtitle matching, folder-based playback queues, background playback, picture-in-picture, cover art, and folder tags.
