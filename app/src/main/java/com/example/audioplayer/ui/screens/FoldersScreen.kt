@@ -418,7 +418,7 @@ fun FoldersScreen(
                         { editingTrackUri = trackKey; previewThumbnailUri = null }
                     }, maxDimension = ThumbnailLoader.LIST_MAX_DIMENSION)
                     Column(Modifier.weight(1f).padding(start = 12.dp, top = 5.dp, bottom = 5.dp)) {
-                        Text(displayedTitle.text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                        Text(displayedTitle.text, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                         val secondary = if (showSeparateFileName || displayedFileName.manual) "${displayedFileName.text} • ${track.artist}" else track.artist
                         Text(secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         translationInfo?.let {
@@ -433,7 +433,11 @@ fun FoldersScreen(
                             val favorite = trackKey in favoriteTrackUris
                             Icon(if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (favorite) "즐겨찾기 해제" else "즐겨찾기", Modifier.size(19.dp), tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        NameDetailsButton("제목·파일명 전체 보기") { detailsTrackUri = trackKey }
+                        TextButton(
+                            onClick = { detailsTrackUri = trackKey },
+                            modifier = Modifier.width(52.dp),
+                            contentPadding = PaddingValues(0.dp)
+                        ) { Text("전체 이름", fontSize = 11.sp, maxLines = 1) }
                     }
                 }
             }

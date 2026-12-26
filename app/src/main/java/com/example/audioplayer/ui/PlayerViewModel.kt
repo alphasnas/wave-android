@@ -15,6 +15,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -68,6 +70,7 @@ data class LibraryUiState(
 data class PlaybackUiState(
     val currentTrack: AudioTrack? = null,
     val isPlaying: Boolean = false,
+    val showPlayButton: Boolean = true,
     val durationMs: Long = 0L,
     val autoNext: Boolean = true,
     val repeatOne: Boolean = false,
@@ -78,10 +81,13 @@ data class PlaybackUiState(
     val message: String? = null
 )
 
+private const val PLAYBACK_ERROR_MESSAGE = "재생이 중단되었습니다. 재생 버튼을 눌러 다시 시도하세요."
+
 /**
  * 라이브러리(폴더 스캔/캐시)와 재생(MediaController -> PlaybackService) 상태를 관리합니다.
  * 화면은 이 클래스의 StateFlow만 보고, 사용자 동작은 이 클래스의 함수로 전달합니다.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
     private val prefs = app.getSharedPreferences(PrefKeys.NAME, Context.MODE_PRIVATE)
@@ -149,12 +155,23 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         override fun onPlaybackStateChanged(playbackState: Int) {
             val c = controller ?: return
             if (playbackState == Player.STATE_READY) {
-                _playback.update { it.copy(durationMs = durationOf(c, it.currentTrack)) }
+                _playback.update {
+                    it.copy(
+                        durationMs = durationOf(c, it.currentTrack),
+                        message = it.message?.takeUnless { message -> message == PLAYBACK_ERROR_MESSAGE }
+                    )
+                }
+            }
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED)) {
+                _playback.update { it.copy(showPlayButton = Util.shouldShowPlayButton(player, false)) }
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _playback.update { it.copy(message = "이 음원을 재생할 수 없습니다.") }
+            _playback.update { it.copy(message = PLAYBACK_ERROR_MESSAGE) }
         }
     }
 
@@ -321,7 +338,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _library.update { it.copy(favoriteTrackUris = loadFavoriteTrackUris(), recentTrackUris = loadRecentTrackUris()) }
                 }
                 applySnapshot(result.snapshot, reloadSubtitles = true)
-                _playback.value.currentTrack?.let { updateNotificationArtwork(it, refresh = true) }
+                _playback.value.currentTrack?.takeIf { it.uri.toString() in tracksByUri }
+                    ?.let { updateNotificationArtwork(it, refresh = true) }
                 if (result.unreadableFolders.isNotEmpty()) {
                     val failures = result.unreadableFolders
                     val first = failures.take(3).joinToString(", ")
@@ -344,13 +362,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun reconcileQueue() {
         val ids = scannedIds ?: return
         val active = controller ?: return
-        if (active.currentMediaItem?.mediaId?.let { it !in ids } == true) {
-            active.pause()
-            active.clearMediaItems()
-            return
-        }
+        // A scan can briefly omit an item that the open playback source can still read.
+        val currentIndex = active.currentMediaItemIndex
         for (index in active.mediaItemCount - 1 downTo 0) {
-            if (active.getMediaItemAt(index).mediaId !in ids) active.removeMediaItem(index)
+            if (index != currentIndex && active.getMediaItemAt(index).mediaId !in ids) active.removeMediaItem(index)
         }
     }
 
@@ -425,7 +440,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 disconnected.release()
                 controller = null
                 _mediaController.value = null
-                _playback.update { it.copy(isPlaying = false) }
+                _playback.update { it.copy(isPlaying = false, showPlayButton = true) }
                 scheduleReconnect()
             }
         }).buildAsync()
@@ -441,7 +456,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 reconcileQueue()
                 applyPlaybackModes(connected)
                 // 앱을 다시 열었을 때 서비스가 이미 재생 중인 경우를 반영
-                _playback.update { it.copy(isPlaying = connected.isPlaying) }
+                _playback.update {
+                    it.copy(isPlaying = connected.isPlaying, showPlayButton = Util.shouldShowPlayButton(connected, false))
+                }
                 refreshCurrent()
             } else {
                 _playback.update { it.copy(message = "재생 서비스에 다시 연결 중입니다.") }
@@ -472,8 +489,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun refreshCurrent(reloadSubtitles: Boolean = false) {
         val c = controller ?: return
         updatePlaybackPosition()
-        val track = c.currentMediaItem?.mediaId?.let { tracksByUri[it] }
+        val mediaId = c.currentMediaItem?.mediaId
+        val updatedTrack = mediaId?.let(tracksByUri::get)
         val previous = _playback.value.currentTrack
+        val track = updatedTrack ?: previous?.takeIf { it.uri.toString() == mediaId }
         if (track?.uri == previous?.uri) {
             if (track != null && previous != track) {
                 _playback.update { state ->
@@ -484,8 +503,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             _playback.update { it.copy(durationMs = durationOf(c, it.currentTrack)) }
-            if (reloadSubtitles && track != null && manualSubtitleTrack != track.uri) {
-                loadSubtitleFor(track)
+            if (reloadSubtitles && updatedTrack != null && manualSubtitleTrack != updatedTrack.uri) {
+                loadSubtitleFor(updatedTrack)
             }
             return
         }
@@ -589,10 +608,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun togglePlay() {
         val c = controller ?: return
         if (c.currentMediaItem == null) return
-        if (c.isPlaying) c.pause() else {
-            if (c.playbackState == Player.STATE_ENDED) c.seekTo(0L)
-            c.play()
-        }
+        Util.handlePlayPauseButtonAction(c, false)
     }
 
     fun seekTo(ms: Long) {

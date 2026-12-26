@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 fun PlayerScreen(
     modifier: Modifier = Modifier,
     track: AudioTrack?,
-    isPlaying: Boolean,
+    showPlayButton: Boolean,
     positionMs: State<Long>,
     durationMs: Long,
     autoNextEnabled: Boolean,
@@ -163,14 +163,26 @@ fun PlayerScreen(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (track != null) displayedTitle.text else "선택된 음원 없음", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val titleModifier = Modifier.weight(1f)
+            Text(
+                if (track != null) displayedTitle.text else "선택된 음원 없음",
+                if (track == null) titleModifier else titleModifier.clickable(onClickLabel = "제목·파일명 전체 보기") {
+                    showNameDetails = true
+                },
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             if (track != null) IconButton(onClick = onPickSubtitle) { Icon(Icons.Default.ClosedCaption, "자막 파일 선택 또는 변경") }
             if (onOpenFolder != null) OpenFolderButton(onOpenFolder)
             if (track != null) NameDetailsButton("제목·파일명 전체 보기") { showNameDetails = true }
         }
         Text(track?.let { "${it.artist}  •  ${it.album}" } ?: "", Modifier.fillMaxWidth().padding(top = 3.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         if (showSeparateFileName || displayedFileName.manual) {
-            Text(displayedFileName.text, Modifier.fillMaxWidth(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(displayedFileName.text, Modifier.fillMaxWidth().clickable(onClickLabel = "제목·파일명 전체 보기") {
+                showNameDetails = true
+            }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         translationInfo?.let {
             Text(it, Modifier.fillMaxWidth().padding(top = 3.dp), fontSize = 11.sp,
@@ -184,7 +196,14 @@ fun PlayerScreen(
             IconButton(onClick = onVolume) { Icon(Icons.Default.VolumeUp, "음량") }
             IconButton(onClick = onPrevious, enabled = track != null) { Icon(Icons.Default.SkipPrevious, "이전") }
             IconButton(onClick = onRewind, enabled = track != null) { Icon(Icons.Default.Replay10, "10초 되감기") }
-            IconButton(onClick = onTogglePlay, enabled = track != null, modifier = Modifier.size(58.dp)) { Icon(if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled, if (isPlaying) "일시정지" else "재생", Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = onTogglePlay, enabled = track != null, modifier = Modifier.size(58.dp)) {
+                Icon(
+                    if (showPlayButton) Icons.Default.PlayCircleFilled else Icons.Default.PauseCircleFilled,
+                    if (showPlayButton) "재생" else "일시정지",
+                    Modifier.size(52.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             IconButton(onClick = onFastForward, enabled = track != null) { Icon(Icons.Default.Forward10, "10초 앞으로") }
             IconButton(onClick = onNext, enabled = track != null) { Icon(Icons.Default.SkipNext, "다음") }
             IconButton(onClick = onOpenEqualizer, enabled = track != null) { Icon(Icons.Default.Equalizer, "이퀄라이저") }

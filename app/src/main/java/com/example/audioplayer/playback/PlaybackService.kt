@@ -132,6 +132,7 @@ class PlaybackService : MediaSessionService() {
                     .build(),
                 true // 오디오 포커스 처리
             )
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .setHandleAudioBecomingNoisy(true) // 이어폰을 뽑으면 일시정지
             .build()
         player.addListener(notificationPlayerListener)

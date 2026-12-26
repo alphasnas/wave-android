@@ -269,7 +269,7 @@ fun AudioPlayerApp(viewModel: PlayerViewModel = viewModel()) {
                     PlayerScreen(
                         modifier = Modifier.fillMaxSize(),
                         track = playback.currentTrack,
-                        isPlaying = playback.isPlaying,
+                        showPlayButton = playback.showPlayButton,
                         positionMs = positionMs,
                         durationMs = playback.durationMs,
                         autoNextEnabled = playback.autoNext,
